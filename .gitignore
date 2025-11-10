@@ -1,0 +1,15 @@
+# Compiled executable
+game
+
+# Object files
+obj/
+*.o
+
+# macOS
+.DS_Store
+
+# Editor
+*.swp
+*.swo
+*~
+

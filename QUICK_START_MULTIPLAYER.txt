@@ -1,0 +1,43 @@
+╔═══════════════════════════════════════════════════════════════╗
+║           MAZE GAME - MULTIPLAYER QUICK START                  ║
+╚═══════════════════════════════════════════════════════════════╝
+
+📋 BEFORE YOU START:
+1. Both computers must be on the SAME WiFi network
+2. Find the server's IP address
+3. Update the IP in main.c (line 21)
+4. Compile on both computers
+
+🔧 STEP 1: Find Your IP Address
+   macOS:  ifconfig | grep "inet " | grep -v 127.0.0.1
+   Linux:  hostname -I
+
+🔧 STEP 2: Edit main.c
+   Line 21: #define DEFAULT_SERVER_IP "192.168.1.XXX"
+   Replace 192.168.1.XXX with the server's actual IP
+
+🔧 STEP 3: Compile
+   make clean && make
+
+🎮 STEP 4: Start Server (macOS)
+   ./game server
+
+🎮 STEP 5: Start Client (Linux)
+   ./game client
+
+✨ THAT'S IT! Both players will see each other moving in real-time!
+
+📖 For detailed troubleshooting, see MULTIPLAYER.md
+
+───────────────────────────────────────────────────────────────
+COLORS:
+  • Blue circle = Player 1 (Server/You)
+  • Red circle  = Player 2 (Client/Other)
+  • Gold star   = The treasure (race to get it!)
+
+TIPS:
+  • Start server BEFORE client
+  • Press R to restart with new maze (both players sync)
+  • Port 7777 must be open in firewall
+───────────────────────────────────────────────────────────────
+
