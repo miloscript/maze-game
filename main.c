@@ -109,6 +109,7 @@ int main(int argc, char* argv[])
     // Multiplayer sync
     bool seedSent = false;
     bool waitingForSeed = (netMode == NET_MODE_CLIENT);
+    unsigned int pendingRestartSeed = 0;
     
     // Main game loop
     while (!WindowShouldClose())    // Detect window close button or ESC key
@@ -182,49 +183,93 @@ int main(int argc, char* argv[])
                 // Reset game state
                 gameState = PLAYING;
                 
+                // Send ACK back to confirm we've restarted
+                SendRestartAck(&netConn);
+                
                 // Clear the restart flag
                 netConn.restartReceived = false;
             }
+            
+            // Handle restart ACK received - apply pending restart
+            if (netConn.restartAckReceived && netConn.waitingForRestartAck) {
+                mazeSeed = pendingRestartSeed;
+                maze = InitMazeWithSeed(screenWidth, screenHeight, mazeSeed);
+                
+                // Reset player positions based on mode
+                if (netMode == NET_MODE_CLIENT) {
+                    // Client stays at bottom-right
+                    player.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
+                    player.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+                    // Server position (top-left)
+                    otherPlayer.position.x = maze.cellWidth * 1.5f;
+                    otherPlayer.position.y = maze.cellHeight * 1.5f;
+                } else {
+                    // Server stays at top-left
+                    player.position.x = maze.cellWidth * 1.5f;
+                    player.position.y = maze.cellHeight * 1.5f;
+                    // Client position (bottom-right)
+                    otherPlayer.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
+                    otherPlayer.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+                }
+                
+                // Reset pickup
+                pickupX = maze.cellWidth * (MAZE_COLS / 2.0f);
+                pickupY = maze.cellHeight * (MAZE_ROWS / 2.0f);
+                pickup = InitPickup(pickupX, pickupY, maze.cellWidth * 0.4f);
+                
+                // Reset game state
+                gameState = PLAYING;
+                
+                // Clear the flags
+                netConn.waitingForRestartAck = false;
+                netConn.restartAckReceived = false;
+            }
         }
         
-        // Check for restart key (R)
-        if (IsKeyPressed(KEY_R)) {
+        // Check for restart key (R) - only if not already waiting for ACK
+        if (IsKeyPressed(KEY_R) && !netConn.waitingForRestartAck) {
             // Generate new maze seed
-            mazeSeed = (unsigned int)time(NULL);
-            maze = InitMazeWithSeed(screenWidth, screenHeight, mazeSeed);
+            unsigned int newMazeSeed = (unsigned int)time(NULL);
             
-            // Reset player positions based on mode
-            if (netMode == NET_MODE_CLIENT) {
-                // Client stays at bottom-right
-                player.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
-                player.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
-                // Server position (top-left)
-                otherPlayer.position.x = maze.cellWidth * 1.5f;
-                otherPlayer.position.y = maze.cellHeight * 1.5f;
-            } else {
-                // Server stays at top-left
-                player.position.x = maze.cellWidth * 1.5f;
-                player.position.y = maze.cellHeight * 1.5f;
-                // Client position (bottom-right)
-                otherPlayer.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
-                otherPlayer.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
-            }
-            
-            // Reset pickup
-            pickupX = maze.cellWidth * (MAZE_COLS / 2.0f);
-            pickupY = maze.cellHeight * (MAZE_ROWS / 2.0f);
-            pickup = InitPickup(pickupX, pickupY, maze.cellWidth * 0.4f);
-            
-            // Reset game state
-            gameState = PLAYING;
-            
-            // Send restart to other player
             if (isMultiplayer && netConn.connected) {
-                SendRestart(&netConn, mazeSeed);
+                // In multiplayer, wait for ACK before applying restart
+                pendingRestartSeed = newMazeSeed;
+                netConn.waitingForRestartAck = true;
+                SendRestart(&netConn, newMazeSeed);
+                printf("Waiting for other player to acknowledge restart...\n");
+            } else {
+                // Single player - apply immediately
+                mazeSeed = newMazeSeed;
+                maze = InitMazeWithSeed(screenWidth, screenHeight, mazeSeed);
+                
+                // Reset player positions based on mode
+                if (netMode == NET_MODE_CLIENT) {
+                    // Client stays at bottom-right
+                    player.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
+                    player.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+                    // Server position (top-left)
+                    otherPlayer.position.x = maze.cellWidth * 1.5f;
+                    otherPlayer.position.y = maze.cellHeight * 1.5f;
+                } else {
+                    // Server stays at top-left
+                    player.position.x = maze.cellWidth * 1.5f;
+                    player.position.y = maze.cellHeight * 1.5f;
+                    // Client position (bottom-right)
+                    otherPlayer.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
+                    otherPlayer.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+                }
+                
+                // Reset pickup
+                pickupX = maze.cellWidth * (MAZE_COLS / 2.0f);
+                pickupY = maze.cellHeight * (MAZE_ROWS / 2.0f);
+                pickup = InitPickup(pickupX, pickupY, maze.cellWidth * 0.4f);
+                
+                // Reset game state
+                gameState = PLAYING;
             }
         }
         
-        if (gameState == PLAYING) {
+        if (gameState == PLAYING && !netConn.waitingForRestartAck && !waitingForSeed) {
             // Store old position for collision resolution
             Vector2 oldPosition = player.position;
             Vector2 newPosition = player.position;
@@ -298,11 +343,20 @@ int main(int argc, char* argv[])
                 // Show connection status
                 if (isMultiplayer) {
                     if (netConn.connected) {
-                        const char* modeText = (netMode == NET_MODE_SERVER) ? "SERVER - Connected" : "CLIENT - Connected";
-                        DrawText(modeText, 10, 110, 20, LIME);
+                        if (netConn.waitingForRestartAck) {
+                            DrawText("Waiting for other player to sync...", 10, 110, 20, YELLOW);
+                        } else {
+                            const char* modeText = (netMode == NET_MODE_SERVER) ? "SERVER - Connected" : "CLIENT - Connected";
+                            DrawText(modeText, 10, 110, 20, LIME);
+                        }
                     } else {
                         const char* modeText = (netMode == NET_MODE_SERVER) ? "SERVER - Waiting..." : "CLIENT - Connecting...";
                         DrawText(modeText, 10, 110, 20, ORANGE);
+                    }
+                    
+                    // Show waiting for seed status
+                    if (waitingForSeed) {
+                        DrawText("Receiving maze from server...", 10, 135, 20, YELLOW);
                     }
                 }
             } else if (gameState == WON) {

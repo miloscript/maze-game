@@ -16,7 +16,8 @@ typedef enum {
     PACKET_POSITION = 1,
     PACKET_MAZE_SEED = 2,
     PACKET_RESTART = 3,
-    PACKET_WIN = 4
+    PACKET_WIN = 4,
+    PACKET_RESTART_ACK = 5
 } PacketType;
 
 // Position packet
@@ -38,6 +39,11 @@ typedef struct {
     unsigned int newSeed;
 } RestartPacket;
 
+// Restart acknowledgment packet
+typedef struct {
+    PacketType type;
+} RestartAckPacket;
+
 // Network connection
 typedef struct {
     int socket;
@@ -47,6 +53,8 @@ typedef struct {
     Vector2 otherPlayerPos;
     bool restartReceived;
     unsigned int restartSeed;
+    bool waitingForRestartAck;
+    bool restartAckReceived;
 } NetworkConnection;
 
 // Initialize network (server or client)
@@ -66,6 +74,9 @@ bool ReceiveMazeSeed(NetworkConnection* conn, unsigned int* seed);
 
 // Send restart signal with new seed
 void SendRestart(NetworkConnection* conn, unsigned int newSeed);
+
+// Send restart acknowledgment
+void SendRestartAck(NetworkConnection* conn);
 
 // Close network connection
 void CloseNetwork(NetworkConnection* conn);

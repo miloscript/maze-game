@@ -100,10 +100,15 @@ static void generateMaze(int layout[MAZE_ROWS][MAZE_COLS]) {
         }
     }
     
-    // Ensure start position (top-left area) is accessible
+    // Ensure start position (top-left area) is accessible for Player 1
     layout[1][1] = 0;
     layout[1][2] = 0;
     layout[2][1] = 0;
+    
+    // Ensure start position (bottom-right area) is accessible for Player 2
+    layout[MAZE_ROWS - 2][MAZE_COLS - 2] = 0;
+    layout[MAZE_ROWS - 2][MAZE_COLS - 3] = 0;
+    layout[MAZE_ROWS - 3][MAZE_COLS - 2] = 0;
     
     // Ensure goal position (center) is accessible
     int centerRow = MAZE_ROWS / 2;

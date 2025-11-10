@@ -25,6 +25,8 @@ NetworkConnection InitNetwork(NetworkMode mode, const char* address, int port) {
     conn.otherPlayerPos = (Vector2){0, 0};
     conn.restartReceived = false;
     conn.restartSeed = 0;
+    conn.waitingForRestartAck = false;
+    conn.restartAckReceived = false;
     
     if (mode == NET_MODE_SERVER) {
         // Create server socket
@@ -148,6 +150,23 @@ void SendRestart(NetworkConnection* conn, unsigned int newSeed) {
     
     if (sock >= 0) {
         send(sock, &packet, sizeof(packet), 0);
+        printf("Sent restart request with seed: %u\n", newSeed);
+    }
+}
+
+// Send restart acknowledgment
+void SendRestartAck(NetworkConnection* conn) {
+    if (!conn->connected) return;
+    
+    RestartAckPacket packet = {0};
+    packet.type = PACKET_RESTART_ACK;
+    
+    int sock = (conn->mode == NET_MODE_SERVER && conn->clientSocket >= 0) ? 
+                conn->clientSocket : conn->socket;
+    
+    if (sock >= 0) {
+        send(sock, &packet, sizeof(packet), 0);
+        printf("Sent restart ACK\n");
     }
 }
 
@@ -188,6 +207,9 @@ void ReceiveNetworkData(NetworkConnection* conn) {
                     conn->restartReceived = true;
                     conn->restartSeed = packet->newSeed;
                     printf("Received restart with seed: %u\n", packet->newSeed);
+                } else if (*type == PACKET_RESTART_ACK && received >= (ssize_t)sizeof(RestartAckPacket)) {
+                    conn->restartAckReceived = true;
+                    printf("Received restart ACK\n");
                 }
             } else if (received == 0) {
                 // Connection closed
