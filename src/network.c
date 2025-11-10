@@ -23,6 +23,8 @@ NetworkConnection InitNetwork(NetworkMode mode, const char* address, int port) {
     conn.socket = -1;
     conn.clientSocket = -1;
     conn.otherPlayerPos = (Vector2){0, 0};
+    conn.restartReceived = false;
+    conn.restartSeed = 0;
     
     if (mode == NET_MODE_SERVER) {
         // Create server socket
@@ -182,7 +184,10 @@ void ReceiveNetworkData(NetworkConnection* conn) {
                     conn->otherPlayerPos.x = packet->x;
                     conn->otherPlayerPos.y = packet->y;
                 } else if (*type == PACKET_RESTART && received >= (ssize_t)sizeof(RestartPacket)) {
-                    // Handle restart in main game loop
+                    RestartPacket* packet = (RestartPacket*)buffer;
+                    conn->restartReceived = true;
+                    conn->restartSeed = packet->newSeed;
+                    printf("Received restart with seed: %u\n", packet->newSeed);
                 }
             } else if (received == 0) {
                 // Connection closed

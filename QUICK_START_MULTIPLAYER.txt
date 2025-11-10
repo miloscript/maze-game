@@ -30,14 +30,15 @@
 📖 For detailed troubleshooting, see MULTIPLAYER.md
 
 ───────────────────────────────────────────────────────────────
-COLORS:
-  • Blue circle = Player 1 (Server/You)
-  • Red circle  = Player 2 (Client/Other)
-  • Gold star   = The treasure (race to get it!)
+COLORS & POSITIONS:
+  • Player 1 (Server)  = Top-left corner, default color
+  • Player 2 (Client)  = Bottom-right corner, BLUE
+  • Gold star          = The treasure in center (race to get it!)
 
 TIPS:
   • Start server BEFORE client
   • Press R to restart with new maze (both players sync)
   • Port 7777 must be open in firewall
+  • Maps are now synchronized between server and client!
 ───────────────────────────────────────────────────────────────
 

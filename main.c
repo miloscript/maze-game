@@ -60,23 +60,43 @@ int main(int argc, char* argv[])
         if (netMode == NET_MODE_SERVER) {
             // Server generates the seed
             mazeSeed = (unsigned int)time(NULL);
+        } else {
+            // Client waits for seed, use placeholder for now
+            mazeSeed = 0;
         }
     }
     
-    // Initialize maze
+    // Initialize maze (client will regenerate after receiving seed)
     Maze maze = InitMazeWithSeed(screenWidth, screenHeight, mazeSeed);
     
-    // Initialize players
-    // Player 1 (you) starts at top-left
-    Player player = InitPlayer(maze.cellWidth * 1.5f, maze.cellHeight * 1.5f, maze.cellWidth * 0.3f);
+    // Initialize players based on network mode
+    Player player;
+    Player otherPlayer;
     
-    // Player 2 (other player) starts at bottom-right
-    Player otherPlayer = InitPlayer(
-        maze.cellWidth * (MAZE_COLS - 1.5f), 
-        maze.cellHeight * (MAZE_ROWS - 1.5f), 
-        maze.cellWidth * 0.3f
-    );
-    otherPlayer.color = RED; // Different color for other player
+    if (netMode == NET_MODE_CLIENT) {
+        // Client (Player 2) starts at bottom-right and is BLUE
+        player = InitPlayer(
+            maze.cellWidth * (MAZE_COLS - 1.5f), 
+            maze.cellHeight * (MAZE_ROWS - 1.5f), 
+            maze.cellWidth * 0.3f
+        );
+        player.color = BLUE;
+        
+        // Server (Player 1) is shown at top-left and is RED
+        otherPlayer = InitPlayer(maze.cellWidth * 1.5f, maze.cellHeight * 1.5f, maze.cellWidth * 0.3f);
+        otherPlayer.color = RED;
+    } else {
+        // Server (Player 1) starts at top-left
+        player = InitPlayer(maze.cellWidth * 1.5f, maze.cellHeight * 1.5f, maze.cellWidth * 0.3f);
+        
+        // Client (Player 2) is shown at bottom-right and is BLUE
+        otherPlayer = InitPlayer(
+            maze.cellWidth * (MAZE_COLS - 1.5f), 
+            maze.cellHeight * (MAZE_ROWS - 1.5f), 
+            maze.cellWidth * 0.3f
+        );
+        otherPlayer.color = BLUE;
+    }
     
     // Initialize pickup at center of maze
     float pickupX = maze.cellWidth * (MAZE_COLS / 2.0f);
@@ -109,7 +129,20 @@ int main(int argc, char* argv[])
             // Client: receive and apply maze seed
             if (netMode == NET_MODE_CLIENT && waitingForSeed) {
                 if (ReceiveMazeSeed(&netConn, &mazeSeed)) {
+                    // Regenerate maze with server's seed
                     maze = InitMazeWithSeed(screenWidth, screenHeight, mazeSeed);
+                    
+                    // Reset player positions after maze is generated
+                    player.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
+                    player.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+                    otherPlayer.position.x = maze.cellWidth * 1.5f;
+                    otherPlayer.position.y = maze.cellHeight * 1.5f;
+                    
+                    // Reset pickup
+                    pickupX = maze.cellWidth * (MAZE_COLS / 2.0f);
+                    pickupY = maze.cellHeight * (MAZE_ROWS / 2.0f);
+                    pickup = InitPickup(pickupX, pickupY, maze.cellWidth * 0.4f);
+                    
                     waitingForSeed = false;
                 }
             }
@@ -117,6 +150,40 @@ int main(int argc, char* argv[])
             // Update other player's position from network
             if (netConn.connected) {
                 otherPlayer.position = netConn.otherPlayerPos;
+            }
+            
+            // Handle restart received from other player
+            if (netConn.restartReceived) {
+                mazeSeed = netConn.restartSeed;
+                maze = InitMazeWithSeed(screenWidth, screenHeight, mazeSeed);
+                
+                // Reset player positions based on mode
+                if (netMode == NET_MODE_CLIENT) {
+                    // Client stays at bottom-right
+                    player.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
+                    player.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+                    // Server position (top-left)
+                    otherPlayer.position.x = maze.cellWidth * 1.5f;
+                    otherPlayer.position.y = maze.cellHeight * 1.5f;
+                } else {
+                    // Server stays at top-left
+                    player.position.x = maze.cellWidth * 1.5f;
+                    player.position.y = maze.cellHeight * 1.5f;
+                    // Client position (bottom-right)
+                    otherPlayer.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
+                    otherPlayer.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+                }
+                
+                // Reset pickup
+                pickupX = maze.cellWidth * (MAZE_COLS / 2.0f);
+                pickupY = maze.cellHeight * (MAZE_ROWS / 2.0f);
+                pickup = InitPickup(pickupX, pickupY, maze.cellWidth * 0.4f);
+                
+                // Reset game state
+                gameState = PLAYING;
+                
+                // Clear the restart flag
+                netConn.restartReceived = false;
             }
         }
         
@@ -126,13 +193,22 @@ int main(int argc, char* argv[])
             mazeSeed = (unsigned int)time(NULL);
             maze = InitMazeWithSeed(screenWidth, screenHeight, mazeSeed);
             
-            // Reset player position
-            player.position.x = maze.cellWidth * 1.5f;
-            player.position.y = maze.cellHeight * 1.5f;
-            
-            // Reset other player position
-            otherPlayer.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
-            otherPlayer.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+            // Reset player positions based on mode
+            if (netMode == NET_MODE_CLIENT) {
+                // Client stays at bottom-right
+                player.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
+                player.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+                // Server position (top-left)
+                otherPlayer.position.x = maze.cellWidth * 1.5f;
+                otherPlayer.position.y = maze.cellHeight * 1.5f;
+            } else {
+                // Server stays at top-left
+                player.position.x = maze.cellWidth * 1.5f;
+                player.position.y = maze.cellHeight * 1.5f;
+                // Client position (bottom-right)
+                otherPlayer.position.x = maze.cellWidth * (MAZE_COLS - 1.5f);
+                otherPlayer.position.y = maze.cellHeight * (MAZE_ROWS - 1.5f);
+            }
             
             // Reset pickup
             pickupX = maze.cellWidth * (MAZE_COLS / 2.0f);

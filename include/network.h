@@ -45,6 +45,8 @@ typedef struct {
     NetworkMode mode;
     bool connected;
     Vector2 otherPlayerPos;
+    bool restartReceived;
+    unsigned int restartSeed;
 } NetworkConnection;
 
 // Initialize network (server or client)
